@@ -101,12 +101,13 @@ class ApiClient {
         return this.request('/user');
     }
 
-    async getProjects(search = '') {
+    async getProjects(search = '', page = 1, perPage = 10) {
+        const params = new URLSearchParams({ page, per_page: perPage });
         if (search) {
-            const params = new URLSearchParams({ q: search });
+            params.append('q', search);
             return this.request(`/projects/search?${params.toString()}`);
         }
-        return this.request('/projects');
+        return this.request(`/projects?${params.toString()}`);
     }
 
     async createProject(name, description) {
@@ -129,8 +130,8 @@ class ApiClient {
         });
     }
 
-    async getTasks(search = '', projectId = null) {
-        const params = new URLSearchParams();
+    async getTasks(search = '', projectId = null, page = 1, perPage = 10) {
+        const params = new URLSearchParams({ page, per_page: perPage });
         if (search) {
             params.append('q', search);
         }
@@ -139,7 +140,7 @@ class ApiClient {
         }
         
         const queryString = params.toString();
-        const url = queryString ? `/tasks/search?${queryString}` : '/tasks';
+        const url = queryString ? `/tasks/search?${queryString}` : `/tasks?${queryString}`;
         return this.request(url);
     }
 
@@ -192,6 +193,15 @@ class TaskManagerApp {
         this.currentEditingProjectId = null;
         this.currentEditingTaskId = null;
         this.currentTaskDetailsId = null;
+        this.projectsPage = 1;
+        this.tasksPage = 1;
+        this.projectsPerPage = 10;
+        this.tasksPerPage = 10;
+        this.projectsSearch = '';
+        this.tasksSearch = '';
+        this.allProjects = [];
+        this.allProjectsPage = 1;
+        this.allProjectsLoading = false;
         this.init();
     }
 
@@ -261,6 +271,11 @@ class TaskManagerApp {
         document.getElementById('create-task-btn').addEventListener('click', () => {
             this.showCreateTaskModal();
         });
+
+        document.getElementById('home-link').addEventListener('click', (e) => {
+            e.preventDefault();
+            document.querySelector('[data-tab="projects"]').click();
+        });
     }
 
     showError(element, message) {
@@ -276,12 +291,18 @@ class TaskManagerApp {
         document.getElementById(pageId).classList.add('active');
     }
 
-    showTab(tabId) {
+    async showTab(tabId) {
         document.querySelectorAll('.tab').forEach(tab => tab.classList.remove('active'));
         document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
         
         document.querySelector(`[data-tab="${tabId}"]`).classList.add('active');
         document.getElementById(`${tabId}-tab`).classList.add('active');
+        
+        if (tabId === 'projects') {
+            await this.loadProjects();
+        } else if (tabId === 'tasks') {
+            await this.loadTasks();
+        }
     }
 
     showModal(templateId, data = {}) {
@@ -355,6 +376,7 @@ class TaskManagerApp {
             const response = await this.api.register(name, email, password, passwordConfirm);
             this.api.setAuthToken(response.token);
             this.currentUser = response.user;
+            document.getElementById('user-name').textContent = response.user.name;
             this.showPage('main-page');
             await this.loadProjects();
             await this.loadTasks();
@@ -402,8 +424,10 @@ class TaskManagerApp {
 
     async loadProjects() {
         try {
-            const projects = await this.api.getProjects();
+            const response = await this.api.getProjects(this.projectsSearch, this.projectsPage, this.projectsPerPage);
+            const projects = Array.isArray(response) ? response : (Array.isArray(response.data) ? response.data : []);
             this.renderProjects(projects);
+            this.renderProjectsPagination(response);
         } catch (error) {
             console.error('Error loading projects:', error);
             this.showError(document.getElementById('auth-error'), this.getErrorMessage(error));
@@ -414,7 +438,25 @@ class TaskManagerApp {
         const container = document.getElementById('projects-list');
         const template = document.getElementById('project-card-template');
         
-        container.innerHTML = '';
+        if (!Array.isArray(projects)) {
+            console.error('Projects is not an array:', projects);
+            projects = [];
+        }
+        
+        const listContainer = container.querySelector('.list-items') || container;
+        if (listContainer !== container) {
+            listContainer.innerHTML = '';
+        } else {
+            container.innerHTML = '';
+        }
+        
+        if (projects.length === 0) {
+            const emptyMessage = document.createElement('div');
+            emptyMessage.className = 'empty-message';
+            emptyMessage.textContent = this.projectsSearch ? 'No projects found matching your search' : 'No projects found';
+            listContainer.appendChild(emptyMessage);
+            return;
+        }
         
         projects.forEach(project => {
             const clone = template.content.cloneNode(true);
@@ -433,17 +475,131 @@ class TaskManagerApp {
                 this.deleteProject(project.id);
             });
             
-            container.appendChild(clone);
+            listContainer.appendChild(clone);
+        });
+    }
+
+    renderProjectsPagination(pagination) {
+        const container = document.getElementById('projects-list');
+        let paginationContainer = container.querySelector('.pagination');
+        
+        if (!paginationContainer) {
+            paginationContainer = document.createElement('div');
+            paginationContainer.className = 'pagination';
+            container.appendChild(paginationContainer);
+        }
+        
+        if (!pagination || !pagination.last_page || pagination.last_page <= 1) {
+            paginationContainer.innerHTML = '';
+            this.setupProjectsInfiniteScroll(pagination);
+            return;
+        }
+        
+        paginationContainer.innerHTML = '';
+        
+        const prevBtn = document.createElement('button');
+        prevBtn.className = 'btn btn-secondary';
+        prevBtn.textContent = 'Previous';
+        prevBtn.disabled = pagination.current_page === 1;
+        prevBtn.addEventListener('click', () => {
+            if (this.projectsPage > 1) {
+                this.projectsPage--;
+                this.loadProjects();
+            }
+        });
+        paginationContainer.appendChild(prevBtn);
+        
+        const pageInfo = document.createElement('span');
+        pageInfo.className = 'page-info';
+        pageInfo.textContent = `Page ${pagination.current_page} of ${pagination.last_page}`;
+        paginationContainer.appendChild(pageInfo);
+        
+        const nextBtn = document.createElement('button');
+        nextBtn.className = 'btn btn-secondary';
+        nextBtn.textContent = 'Next';
+        nextBtn.disabled = pagination.current_page === pagination.last_page;
+        nextBtn.addEventListener('click', () => {
+            if (this.projectsPage < pagination.last_page) {
+                this.projectsPage++;
+                this.loadProjects();
+            }
+        });
+        paginationContainer.appendChild(nextBtn);
+        
+        this.setupProjectsInfiniteScroll(pagination);
+    }
+
+    setupProjectsInfiniteScroll(pagination) {
+        const container = document.getElementById('projects-list');
+        if (!pagination || !pagination.last_page || pagination.last_page <= 1) {
+            return;
+        }
+        
+        const observer = new IntersectionObserver((entries) => {
+            entries.forEach(entry => {
+                if (entry.isIntersecting && this.projectsPage < pagination.last_page) {
+                    this.projectsPage++;
+                    this.loadMoreProjects();
+                }
+            });
+        }, { threshold: 0.1 });
+        
+        const sentinel = document.createElement('div');
+        sentinel.className = 'scroll-sentinel';
+        sentinel.style.height = '20px';
+        container.appendChild(sentinel);
+        observer.observe(sentinel);
+    }
+
+    async loadMoreProjects() {
+        try {
+            const response = await this.api.getProjects(this.projectsSearch, this.projectsPage, this.projectsPerPage);
+            const projects = Array.isArray(response) ? response : (Array.isArray(response.data) ? response.data : []);
+            this.appendProjects(projects);
+        } catch (error) {
+            console.error('Error loading more projects:', error);
+        }
+    }
+
+    appendProjects(projects) {
+        if (!Array.isArray(projects)) {
+            return;
+        }
+        
+        const container = document.getElementById('projects-list');
+        const template = document.getElementById('project-card-template');
+        const listContainer = container.querySelector('.list-items') || container;
+        
+        projects.forEach(project => {
+            const clone = template.content.cloneNode(true);
+            const card = clone.querySelector('.card');
+            
+            clone.querySelector('.card-title').textContent = project.name;
+            clone.querySelector('.card-description').textContent = project.description || 'No description';
+            clone.querySelector('.tasks-count').textContent = `Tasks: ${project.tasks_count || 0}`;
+            clone.querySelector('.created-date').textContent = `Created: ${new Date(project.created_at).toLocaleDateString()}`;
+            
+            clone.querySelector('.edit-project-btn').addEventListener('click', () => {
+                this.showEditProjectModal(project);
+            });
+            
+            clone.querySelector('.delete-project-btn').addEventListener('click', () => {
+                this.deleteProject(project.id);
+            });
+            
+            const sentinel = listContainer.querySelector('.scroll-sentinel');
+            if (sentinel) {
+                listContainer.insertBefore(clone, sentinel);
+            } else {
+                listContainer.appendChild(clone);
+            }
         });
     }
 
     async handleProjectSearch(search) {
-        try {
-            const projects = await this.api.getProjects(search);
-            this.renderProjects(projects);
-        } catch (error) {
-            console.error('Error searching projects:', error);
-        }
+        this.projectsSearch = search;
+        this.projectsPage = 1;
+        await this.loadProjects();
     }
 
     showCreateProjectModal() {
@@ -456,6 +612,7 @@ class TaskManagerApp {
             try {
                 await this.api.createProject(name, description);
                 this.closeModal();
+                this.projectsPage = 1;
                 await this.loadProjects();
             } catch (error) {
                 alert(this.getErrorMessage(error));
@@ -497,8 +654,10 @@ class TaskManagerApp {
 
     async loadTasks() {
         try {
-            const tasks = await this.api.getTasks();
+            const response = await this.api.getTasks(this.tasksSearch, null, this.tasksPage, this.tasksPerPage);
+            const tasks = Array.isArray(response) ? response : (Array.isArray(response.data) ? response.data : []);
             this.renderTasks(tasks);
+            this.renderTasksPagination(response);
         } catch (error) {
             console.error('Error loading tasks:', error);
         }
@@ -508,7 +667,25 @@ class TaskManagerApp {
         const container = document.getElementById('tasks-list');
         const template = document.getElementById('task-card-template');
         
-        container.innerHTML = '';
+        if (!Array.isArray(tasks)) {
+            console.error('Tasks is not an array:', tasks);
+            tasks = [];
+        }
+        
+        const listContainer = container.querySelector('.list-items') || container;
+        if (listContainer !== container) {
+            listContainer.innerHTML = '';
+        } else {
+            container.innerHTML = '';
+        }
+        
+        if (tasks.length === 0) {
+            const emptyMessage = document.createElement('div');
+            emptyMessage.className = 'empty-message';
+            emptyMessage.textContent = this.tasksSearch ? 'No tasks found matching your search' : 'No tasks found';
+            listContainer.appendChild(emptyMessage);
+            return;
+        }
         
         tasks.forEach(task => {
             const clone = template.content.cloneNode(true);
@@ -541,31 +718,201 @@ class TaskManagerApp {
                 this.deleteTask(task.id);
             });
             
-            container.appendChild(clone);
+            listContainer.appendChild(clone);
+        });
+    }
+
+    renderTasksPagination(pagination) {
+        const container = document.getElementById('tasks-list');
+        let paginationContainer = container.querySelector('.pagination');
+        
+        if (!paginationContainer) {
+            paginationContainer = document.createElement('div');
+            paginationContainer.className = 'pagination';
+            container.appendChild(paginationContainer);
+        }
+        
+        if (!pagination || !pagination.last_page || pagination.last_page <= 1) {
+            paginationContainer.innerHTML = '';
+            this.setupTasksInfiniteScroll(pagination);
+            return;
+        }
+        
+        paginationContainer.innerHTML = '';
+        
+        const prevBtn = document.createElement('button');
+        prevBtn.className = 'btn btn-secondary';
+        prevBtn.textContent = 'Previous';
+        prevBtn.disabled = pagination.current_page === 1;
+        prevBtn.addEventListener('click', () => {
+            if (this.tasksPage > 1) {
+                this.tasksPage--;
+                this.loadTasks();
+            }
+        });
+        paginationContainer.appendChild(prevBtn);
+        
+        const pageInfo = document.createElement('span');
+        pageInfo.className = 'page-info';
+        pageInfo.textContent = `Page ${pagination.current_page} of ${pagination.last_page}`;
+        paginationContainer.appendChild(pageInfo);
+        
+        const nextBtn = document.createElement('button');
+        nextBtn.className = 'btn btn-secondary';
+        nextBtn.textContent = 'Next';
+        nextBtn.disabled = pagination.current_page === pagination.last_page;
+        nextBtn.addEventListener('click', () => {
+            if (this.tasksPage < pagination.last_page) {
+                this.tasksPage++;
+                this.loadTasks();
+            }
+        });
+        paginationContainer.appendChild(nextBtn);
+        
+        this.setupTasksInfiniteScroll(pagination);
+    }
+
+    setupTasksInfiniteScroll(pagination) {
+        const container = document.getElementById('tasks-list');
+        if (!pagination || !pagination.last_page || pagination.last_page <= 1) {
+            return;
+        }
+        
+        const observer = new IntersectionObserver((entries) => {
+            entries.forEach(entry => {
+                if (entry.isIntersecting && this.tasksPage < pagination.last_page) {
+                    this.tasksPage++;
+                    this.loadMoreTasks();
+                }
+            });
+        }, { threshold: 0.1 });
+        
+        const sentinel = document.createElement('div');
+        sentinel.className = 'scroll-sentinel';
+        sentinel.style.height = '20px';
+        container.appendChild(sentinel);
+        observer.observe(sentinel);
+    }
+
+    async loadMoreTasks() {
+        try {
+            const response = await this.api.getTasks(this.tasksSearch, null, this.tasksPage, this.tasksPerPage);
+            const tasks = Array.isArray(response) ? response : (Array.isArray(response.data) ? response.data : []);
+            this.appendTasks(tasks);
+        } catch (error) {
+            console.error('Error loading more tasks:', error);
+        }
+    }
+
+    appendTasks(tasks) {
+        if (!Array.isArray(tasks)) {
+            return;
+        }
+        
+        const container = document.getElementById('tasks-list');
+        const template = document.getElementById('task-card-template');
+        const listContainer = container.querySelector('.list-items') || container;
+        
+        tasks.forEach(task => {
+            const clone = template.content.cloneNode(true);
+            const card = clone.querySelector('.card');
+            
+            clone.querySelector('.card-title').textContent = task.title;
+            clone.querySelector('.card-description').textContent = task.description || 'No description';
+            
+            const statusBadge = clone.querySelector('.status-badge');
+            statusBadge.textContent = task.status?.name || task.status || 'N/A';
+            statusBadge.className = `badge badge-${task.status?.slug || task.status || ''}`;
+            
+            const priorityBadge = clone.querySelector('.priority-badge');
+            priorityBadge.textContent = task.priority?.name || task.priority || 'N/A';
+            priorityBadge.className = `badge badge-${task.priority?.slug || task.priority || ''}`;
+            
+            clone.querySelector('.project-name').textContent = `Project: ${task.project?.name || 'N/A'}`;
+            
+            card.addEventListener('click', () => {
+                this.showTaskDetails(task.id);
+            });
+            
+            clone.querySelector('.edit-task-btn').addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.showEditTaskModal(task.id);
+            });
+            
+            clone.querySelector('.delete-task-btn').addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.deleteTask(task.id);
+            });
+            
+            const sentinel = listContainer.querySelector('.scroll-sentinel');
+            if (sentinel) {
+                listContainer.insertBefore(clone, sentinel);
+            } else {
+                listContainer.appendChild(clone);
+            }
         });
     }
 
     async handleTaskSearch(search) {
-        try {
-            const tasks = await this.api.getTasks(search);
-            this.renderTasks(tasks);
-        } catch (error) {
-            console.error('Error searching tasks:', error);
-        }
+        this.tasksSearch = search;
+        this.tasksPage = 1;
+        await this.loadTasks();
+    }
+
+    async loadAllProjectsForSelect(projectSelect, selectedId = null) {
+        this.allProjects = [];
+        this.allProjectsPage = 1;
+        this.allProjectsLoading = false;
+        
+        const loadMore = async () => {
+            if (this.allProjectsLoading) return;
+            this.allProjectsLoading = true;
+            
+            try {
+                const response = await this.api.getProjects('', this.allProjectsPage, 10);
+                const projects = Array.isArray(response) ? response : (Array.isArray(response.data) ? response.data : []);
+                
+                projects.forEach(project => {
+                    if (!this.allProjects.find(p => p.id === project.id)) {
+                        this.allProjects.push(project);
+                        const option = document.createElement('option');
+                        option.value = project.id;
+                        option.textContent = project.name;
+                        if (selectedId && project.id === selectedId) {
+                            option.selected = true;
+                        }
+                        projectSelect.appendChild(option);
+                    }
+                });
+                
+                if (response.last_page && this.allProjectsPage < response.last_page) {
+                    this.allProjectsPage++;
+                    this.allProjectsLoading = false;
+                    await loadMore();
+                } else {
+                    this.allProjectsLoading = false;
+                }
+            } catch (error) {
+                console.error('Error loading projects for select:', error);
+                this.allProjectsLoading = false;
+            }
+        };
+        
+        await loadMore();
+        
+        projectSelect.addEventListener('scroll', async () => {
+            if (projectSelect.scrollTop + projectSelect.clientHeight >= projectSelect.scrollHeight - 10) {
+                await loadMore();
+            }
+        });
     }
 
     async showCreateTaskModal() {
         try {
-            const projects = await this.api.getProjects();
             const modalBody = this.showModal('create-task-form-template');
-            
             const projectSelect = document.getElementById('task-project');
-            projects.forEach(project => {
-                const option = document.createElement('option');
-                option.value = project.id;
-                option.textContent = project.name;
-                projectSelect.appendChild(option);
-            });
+            projectSelect.innerHTML = '<option value="">Select project</option>';
+            await this.loadAllProjectsForSelect(projectSelect);
             
             modalBody.querySelector('#create-task-form').addEventListener('submit', async (e) => {
                 e.preventDefault();
@@ -577,6 +924,7 @@ class TaskManagerApp {
                 try {
                     await this.api.createTask(title, description, status, priority, projectId);
                     this.closeModal();
+                    this.tasksPage = 1;
                     await this.loadTasks();
                 } catch (error) {
                     alert(this.getErrorMessage(error));
@@ -590,22 +938,14 @@ class TaskManagerApp {
     async showEditTaskModal(taskId) {
         try {
             const task = await this.api.getTask(taskId);
-            const projects = await this.api.getProjects();
             const modalBody = this.showModal('edit-task-form-template');
             
             document.getElementById('edit-task-title').value = task.title;
             document.getElementById('edit-task-description').value = task.description || '';
             
             const projectSelect = document.getElementById('edit-task-project');
-            projects.forEach(project => {
-                const option = document.createElement('option');
-                option.value = project.id;
-                option.textContent = project.name;
-                if (project.id === task.project_id) {
-                    option.selected = true;
-                }
-                projectSelect.appendChild(option);
-            });
+            projectSelect.innerHTML = '';
+            await this.loadAllProjectsForSelect(projectSelect, task.project_id);
             
             document.getElementById('edit-task-status').value = task.status?.slug || task.status || 'pending';
             document.getElementById('edit-task-priority').value = task.priority?.slug || task.priority || 'medium';

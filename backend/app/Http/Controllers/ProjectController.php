@@ -24,7 +24,10 @@ class ProjectController extends Controller
             });
         }
 
-        return response()->json($query->get());
+        $perPage = $request->get('per_page', 10);
+        $projects = $query->orderBy('created_at', 'desc')->paginate($perPage);
+
+        return response()->json($projects);
     }
 
     public function store(StoreProjectRequest $request)
@@ -115,6 +118,7 @@ class ProjectController extends Controller
     public function search(Request $request)
     {
         $search = $request->query('q', '');
+        $perPage = $request->query('per_page', 10);
         
         $projects = Project::where('user_id', $request->user()->id)
             ->where(function ($query) use ($search) {
@@ -123,7 +127,8 @@ class ProjectController extends Controller
             })
             ->with('user')
             ->withCount('tasks')
-            ->get();
+            ->orderBy('created_at', 'desc')
+            ->paginate($perPage);
 
         return response()->json($projects);
     }

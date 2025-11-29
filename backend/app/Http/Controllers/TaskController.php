@@ -26,7 +26,10 @@ class TaskController extends Controller
             $query->where('status_id', $request->status_id);
         }
 
-        return response()->json($query->get());
+        $perPage = $request->get('per_page', 10);
+        $tasks = $query->orderBy('created_at', 'desc')->paginate($perPage);
+
+        return response()->json($tasks);
     }
 
     private function resolveStatusId($statusInput)
@@ -211,14 +214,20 @@ class TaskController extends Controller
     public function search(Request $request)
     {
         $search = $request->query('q', '');
+        $perPage = $request->query('per_page', 10);
         
-        $tasks = Task::where('user_id', $request->user()->id)
+        $query = Task::where('user_id', $request->user()->id)
             ->where(function ($query) use ($search) {
                 $query->where('title', 'like', "%{$search}%")
                     ->orWhere('description', 'like', "%{$search}%");
             })
-            ->with('project', 'user', 'assignedUsers', 'status', 'priority')
-            ->get();
+            ->with('project', 'user', 'assignedUsers', 'status', 'priority');
+
+        if ($request->has('project_id')) {
+            $query->where('project_id', $request->project_id);
+        }
+
+        $tasks = $query->orderBy('created_at', 'desc')->paginate($perPage);
 
         return response()->json($tasks);
     }

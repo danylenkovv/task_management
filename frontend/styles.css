@@ -340,6 +340,8 @@ header h1 {
     border: 1px solid #ddd;
     border-radius: 5px;
     font-size: 14px;
+    max-height: 200px;
+    overflow-y: auto;
 }
 
 .modal textarea {
@@ -393,5 +395,47 @@ header h1 {
 
 .user-select {
     margin-top: 10px;
+}
+
+.empty-message {
+    text-align: center;
+    padding: 40px 20px;
+    color: #666;
+    font-size: 16px;
+    background: white;
+    border-radius: 8px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+}
+
+.pagination {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 15px;
+    margin-top: 30px;
+    padding: 20px;
+    background: white;
+    border-radius: 8px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+}
+
+.pagination .btn {
+    padding: 10px 20px;
+    width: auto;
+}
+
+.pagination .btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.page-info {
+    font-size: 14px;
+    color: #666;
+    font-weight: 500;
+}
+
+#home-link:hover {
+    opacity: 0.8;
 }
 
