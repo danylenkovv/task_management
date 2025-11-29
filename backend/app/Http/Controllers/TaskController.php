@@ -37,8 +37,9 @@ class TaskController extends Controller
         if (is_numeric($statusInput)) {
             return $statusInput;
         }
-        
+
         $status = Status::where('slug', $statusInput)->first();
+
         return $status ? $status->id : null;
     }
 
@@ -47,8 +48,9 @@ class TaskController extends Controller
         if (is_numeric($priorityInput)) {
             return $priorityInput;
         }
-        
+
         $priority = Priority::where('slug', $priorityInput)->first();
+
         return $priority ? $priority->id : null;
     }
 
@@ -56,13 +58,13 @@ class TaskController extends Controller
     {
         try {
             $statusId = $request->status_id ? $this->resolveStatusId($request->status_id) : null;
-            if (!$statusId) {
+            if (! $statusId) {
                 $status = Status::where('slug', 'pending')->first();
                 $statusId = $status ? $status->id : null;
             }
 
             $priorityId = $request->priority_id ? $this->resolvePriorityId($request->priority_id) : null;
-            if (!$priorityId) {
+            if (! $priorityId) {
                 $priority = Priority::where('slug', 'medium')->first();
                 $priorityId = $priority ? $priority->id : null;
             }
@@ -84,6 +86,7 @@ class TaskController extends Controller
                 'error' => $e->getMessage(),
                 'trace' => $e->getTraceAsString(),
             ]);
+
             return response()->json([
                 'message' => 'Failed to create task. Please try again later.',
             ], 500);
@@ -105,11 +108,11 @@ class TaskController extends Controller
             $task = Task::where('user_id', $request->user()->id)->findOrFail($id);
 
             $data = $request->validated();
-            
+
             if (isset($data['status_id'])) {
                 $data['status_id'] = $this->resolveStatusId($data['status_id']);
             }
-            
+
             if (isset($data['priority_id'])) {
                 $data['priority_id'] = $this->resolvePriorityId($data['priority_id']);
             }
@@ -127,6 +130,7 @@ class TaskController extends Controller
                 'error' => $e->getMessage(),
                 'trace' => $e->getTraceAsString(),
             ]);
+
             return response()->json([
                 'message' => 'Failed to update task. Please try again later.',
             ], 500);
@@ -149,6 +153,7 @@ class TaskController extends Controller
                 'error' => $e->getMessage(),
                 'trace' => $e->getTraceAsString(),
             ]);
+
             return response()->json([
                 'message' => 'Failed to delete task. Please try again later.',
             ], 500);
@@ -165,7 +170,7 @@ class TaskController extends Controller
             $task = Task::where('user_id', $request->user()->id)->findOrFail($id);
             $user = User::findOrFail($request->user_id);
 
-            if (!$task->assignedUsers->contains($user->id)) {
+            if (! $task->assignedUsers->contains($user->id)) {
                 $task->assignedUsers()->attach($user->id);
             }
 
@@ -182,6 +187,7 @@ class TaskController extends Controller
                 'error' => $e->getMessage(),
                 'trace' => $e->getTraceAsString(),
             ]);
+
             return response()->json([
                 'message' => 'Failed to assign user to task. Please try again later.',
             ], 500);
@@ -205,6 +211,7 @@ class TaskController extends Controller
                 'error' => $e->getMessage(),
                 'trace' => $e->getTraceAsString(),
             ]);
+
             return response()->json([
                 'message' => 'Failed to unassign user from task. Please try again later.',
             ], 500);
@@ -215,7 +222,7 @@ class TaskController extends Controller
     {
         $search = $request->query('q', '');
         $perPage = $request->query('per_page', 10);
-        
+
         $query = Task::where('user_id', $request->user()->id)
             ->where(function ($query) use ($search) {
                 $query->where('title', 'like', "%{$search}%")

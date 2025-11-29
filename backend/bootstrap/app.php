@@ -28,6 +28,7 @@ return Application::configure(basePath: dirname(__DIR__))
                     'request' => $request->all(),
                     'url' => $request->fullUrl(),
                 ]);
+
                 return response()->json([
                     'message' => 'The provided data is invalid. Please check your input.',
                     'errors' => $e->errors(),
@@ -42,6 +43,7 @@ return Application::configure(basePath: dirname(__DIR__))
                     'ids' => $e->getIds(),
                     'url' => $request->fullUrl(),
                 ]);
+
                 return response()->json([
                     'message' => 'The requested resource was not found.',
                 ], 404);
@@ -58,6 +60,7 @@ return Application::configure(basePath: dirname(__DIR__))
                     'url' => $request->fullUrl(),
                     'method' => $request->method(),
                 ]);
+
                 return response()->json([
                     'message' => 'An error occurred while processing your request. Please try again later.',
                 ], 500);

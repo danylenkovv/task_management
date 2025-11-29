@@ -33,6 +33,7 @@ class AuthController extends Controller
                 'error' => $e->getMessage(),
                 'trace' => $e->getTraceAsString(),
             ]);
+
             return response()->json([
                 'message' => 'Failed to create account. Please try again later.',
             ], 500);
@@ -67,6 +68,7 @@ class AuthController extends Controller
                 'error' => $e->getMessage(),
                 'trace' => $e->getTraceAsString(),
             ]);
+
             return response()->json([
                 'message' => 'Failed to login. Please try again later.',
             ], 500);
@@ -85,6 +87,7 @@ class AuthController extends Controller
                 'error' => $e->getMessage(),
                 'trace' => $e->getTraceAsString(),
             ]);
+
             return response()->json([
                 'message' => 'Failed to logout. Please try again later.',
             ], 500);
@@ -99,6 +102,7 @@ class AuthController extends Controller
     public function users(Request $request)
     {
         $users = User::select('id', 'name', 'email')->get();
+
         return response()->json($users);
     }
 }

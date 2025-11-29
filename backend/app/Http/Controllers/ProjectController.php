@@ -47,6 +47,7 @@ class ProjectController extends Controller
                 'error' => $e->getMessage(),
                 'trace' => $e->getTraceAsString(),
             ]);
+
             return response()->json([
                 'message' => 'Failed to create project. Please try again later.',
             ], 500);
@@ -80,6 +81,7 @@ class ProjectController extends Controller
                 'error' => $e->getMessage(),
                 'trace' => $e->getTraceAsString(),
             ]);
+
             return response()->json([
                 'message' => 'Failed to update project. Please try again later.',
             ], 500);
@@ -102,6 +104,7 @@ class ProjectController extends Controller
                 'error' => $e->getMessage(),
                 'trace' => $e->getTraceAsString(),
             ]);
+
             return response()->json([
                 'message' => 'Failed to delete project. Please try again later.',
             ], 500);
@@ -111,7 +114,7 @@ class ProjectController extends Controller
     public function tasks(Request $request, string $id)
     {
         $project = Project::where('user_id', $request->user()->id)->findOrFail($id);
-        
+
         return response()->json($project->tasks()->with('assignedUsers', 'status', 'priority')->get());
     }
 
@@ -119,7 +122,7 @@ class ProjectController extends Controller
     {
         $search = $request->query('q', '');
         $perPage = $request->query('per_page', 10);
-        
+
         $projects = Project::where('user_id', $request->user()->id)
             ->where(function ($query) use ($search) {
                 $query->where('name', 'like', "%{$search}%")
