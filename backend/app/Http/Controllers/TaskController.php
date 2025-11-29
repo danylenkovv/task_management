@@ -9,6 +9,7 @@ use App\Models\Status;
 use App\Models\Task;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 
 class TaskController extends Controller
 {
@@ -28,30 +29,62 @@ class TaskController extends Controller
         return response()->json($query->get());
     }
 
+    private function resolveStatusId($statusInput)
+    {
+        if (is_numeric($statusInput)) {
+            return $statusInput;
+        }
+        
+        $status = Status::where('slug', $statusInput)->first();
+        return $status ? $status->id : null;
+    }
+
+    private function resolvePriorityId($priorityInput)
+    {
+        if (is_numeric($priorityInput)) {
+            return $priorityInput;
+        }
+        
+        $priority = Priority::where('slug', $priorityInput)->first();
+        return $priority ? $priority->id : null;
+    }
+
     public function store(StoreTaskRequest $request)
     {
-        $statusId = $request->status_id;
-        if (!$statusId) {
-            $status = Status::where('slug', 'pending')->first();
-            $statusId = $status ? $status->id : null;
+        try {
+            $statusId = $request->status_id ? $this->resolveStatusId($request->status_id) : null;
+            if (!$statusId) {
+                $status = Status::where('slug', 'pending')->first();
+                $statusId = $status ? $status->id : null;
+            }
+
+            $priorityId = $request->priority_id ? $this->resolvePriorityId($request->priority_id) : null;
+            if (!$priorityId) {
+                $priority = Priority::where('slug', 'medium')->first();
+                $priorityId = $priority ? $priority->id : null;
+            }
+
+            $task = Task::create([
+                'title' => $request->title,
+                'description' => $request->description,
+                'status_id' => $statusId,
+                'priority_id' => $priorityId,
+                'project_id' => $request->project_id,
+                'user_id' => $request->user()->id,
+            ]);
+
+            return response()->json($task->load('project', 'user', 'assignedUsers', 'status', 'priority'), 201);
+        } catch (\Exception $e) {
+            Log::error('Task creation failed', [
+                'user_id' => $request->user()->id,
+                'request_data' => $request->all(),
+                'error' => $e->getMessage(),
+                'trace' => $e->getTraceAsString(),
+            ]);
+            return response()->json([
+                'message' => 'Failed to create task. Please try again later.',
+            ], 500);
         }
-
-        $priorityId = $request->priority_id;
-        if (!$priorityId) {
-            $priority = Priority::where('slug', 'medium')->first();
-            $priorityId = $priority ? $priority->id : null;
-        }
-
-        $task = Task::create([
-            'title' => $request->title,
-            'description' => $request->description,
-            'status_id' => $statusId,
-            'priority_id' => $priorityId,
-            'project_id' => $request->project_id,
-            'user_id' => $request->user()->id,
-        ]);
-
-        return response()->json($task->load('project', 'user', 'assignedUsers', 'status', 'priority'), 201);
     }
 
     public function show(Request $request, string $id)
@@ -65,43 +98,114 @@ class TaskController extends Controller
 
     public function update(UpdateTaskRequest $request, string $id)
     {
-        $task = Task::where('user_id', $request->user()->id)->findOrFail($id);
+        try {
+            $task = Task::where('user_id', $request->user()->id)->findOrFail($id);
 
-        $task->update($request->validated());
+            $data = $request->validated();
+            
+            if (isset($data['status_id'])) {
+                $data['status_id'] = $this->resolveStatusId($data['status_id']);
+            }
+            
+            if (isset($data['priority_id'])) {
+                $data['priority_id'] = $this->resolvePriorityId($data['priority_id']);
+            }
 
-        return response()->json($task->load('project', 'user', 'assignedUsers', 'status', 'priority'));
+            $task->update($data);
+
+            return response()->json($task->load('project', 'user', 'assignedUsers', 'status', 'priority'));
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+            throw $e;
+        } catch (\Exception $e) {
+            Log::error('Task update failed', [
+                'user_id' => $request->user()->id,
+                'task_id' => $id,
+                'request_data' => $request->all(),
+                'error' => $e->getMessage(),
+                'trace' => $e->getTraceAsString(),
+            ]);
+            return response()->json([
+                'message' => 'Failed to update task. Please try again later.',
+            ], 500);
+        }
     }
 
     public function destroy(Request $request, string $id)
     {
-        $task = Task::where('user_id', $request->user()->id)->findOrFail($id);
-        $task->delete();
+        try {
+            $task = Task::where('user_id', $request->user()->id)->findOrFail($id);
+            $task->delete();
 
-        return response()->json(['message' => 'Task deleted successfully']);
+            return response()->json(['message' => 'Task deleted successfully']);
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+            throw $e;
+        } catch (\Exception $e) {
+            Log::error('Task deletion failed', [
+                'user_id' => $request->user()->id,
+                'task_id' => $id,
+                'error' => $e->getMessage(),
+                'trace' => $e->getTraceAsString(),
+            ]);
+            return response()->json([
+                'message' => 'Failed to delete task. Please try again later.',
+            ], 500);
+        }
     }
 
     public function assignUser(Request $request, string $id)
     {
-        $request->validate([
-            'user_id' => 'required|exists:users,id',
-        ]);
+        try {
+            $request->validate([
+                'user_id' => 'required|exists:users,id',
+            ]);
 
-        $task = Task::where('user_id', $request->user()->id)->findOrFail($id);
-        $user = User::findOrFail($request->user_id);
+            $task = Task::where('user_id', $request->user()->id)->findOrFail($id);
+            $user = User::findOrFail($request->user_id);
 
-        if (!$task->assignedUsers->contains($user->id)) {
-            $task->assignedUsers()->attach($user->id);
+            if (!$task->assignedUsers->contains($user->id)) {
+                $task->assignedUsers()->attach($user->id);
+            }
+
+            return response()->json($task->load('project', 'user', 'assignedUsers', 'status', 'priority'));
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            throw $e;
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+            throw $e;
+        } catch (\Exception $e) {
+            Log::error('Task user assignment failed', [
+                'user_id' => $request->user()->id,
+                'task_id' => $id,
+                'request_data' => $request->all(),
+                'error' => $e->getMessage(),
+                'trace' => $e->getTraceAsString(),
+            ]);
+            return response()->json([
+                'message' => 'Failed to assign user to task. Please try again later.',
+            ], 500);
         }
-
-        return response()->json($task->load('project', 'user', 'assignedUsers', 'status', 'priority'));
     }
 
     public function unassignUser(Request $request, string $taskId, string $userId)
     {
-        $task = Task::where('user_id', $request->user()->id)->findOrFail($taskId);
-        $task->assignedUsers()->detach($userId);
+        try {
+            $task = Task::where('user_id', $request->user()->id)->findOrFail($taskId);
+            $task->assignedUsers()->detach($userId);
 
-        return response()->json($task->load('project', 'user', 'assignedUsers', 'status', 'priority'));
+            return response()->json($task->load('project', 'user', 'assignedUsers', 'status', 'priority'));
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+            throw $e;
+        } catch (\Exception $e) {
+            Log::error('Task user unassignment failed', [
+                'user_id' => $request->user()->id,
+                'task_id' => $taskId,
+                'unassign_user_id' => $userId,
+                'error' => $e->getMessage(),
+                'trace' => $e->getTraceAsString(),
+            ]);
+            return response()->json([
+                'message' => 'Failed to unassign user from task. Please try again later.',
+            ], 500);
+        }
     }
 
     public function search(Request $request)
