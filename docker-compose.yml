@@ -1,0 +1,56 @@
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: task_management_backend
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/var/www/html
+    depends_on:
+      - db
+    environment:
+      - DB_HOST=db
+      - DB_DATABASE=task_management
+      - DB_USERNAME=opencart
+      - DB_PASSWORD=12345678
+    networks:
+      - task_management_network
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: task_management_frontend
+    ports:
+      - "3000:80"
+    volumes:
+      - ./frontend:/usr/share/nginx/html
+    depends_on:
+      - backend
+    networks:
+      - task_management_network
+
+  db:
+    image: mysql:8.0
+    container_name: task_management_db
+    ports:
+      - "3307:3306"
+    environment:
+      - MYSQL_ROOT_PASSWORD=rootpassword
+      - MYSQL_DATABASE=task_management
+      - MYSQL_USER=opencart
+      - MYSQL_PASSWORD=12345678
+    volumes:
+      - db_data:/var/lib/mysql
+    networks:
+      - task_management_network
+
+networks:
+  task_management_network:
+    driver: bridge
+
+volumes:
+  db_data:
+

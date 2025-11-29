@@ -17,12 +17,13 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/user', [AuthController::class, 'user']);
     Route::get('/users', [AuthController::class, 'users']);
     
+    Route::get('/projects/search', [ProjectController::class, 'search']);
+    Route::get('/tasks/search', [TaskController::class, 'search']);
+    
     Route::apiResource('projects', ProjectController::class);
     Route::apiResource('tasks', TaskController::class);
     
     Route::get('/projects/{project}/tasks', [ProjectController::class, 'tasks']);
     Route::post('/tasks/{task}/assign', [TaskController::class, 'assignUser']);
     Route::delete('/tasks/{task}/unassign/{user}', [TaskController::class, 'unassignUser']);
-    Route::get('/tasks/search', [TaskController::class, 'search']);
-    Route::get('/projects/search', [ProjectController::class, 'search']);
 });
