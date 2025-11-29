@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Task Management App</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div id="app">
+        <div id="login-page" class="page active">
+            <div class="login-container">
+                <h1>Task Management</h1>
+                <form id="login-form">
+                    <div class="form-group">
+                        <label for="login-email">Email</label>
+                        <input type="email" id="login-email" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="login-password">Password</label>
+                        <input type="password" id="login-password" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Login</button>
+                    <p class="switch-form">Don't have an account? <a href="#" id="show-register">Register</a></p>
+                </form>
+                <form id="register-form" style="display: none;">
+                    <div class="form-group">
+                        <label for="register-name">Name</label>
+                        <input type="text" id="register-name" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="register-email">Email</label>
+                        <input type="email" id="register-email" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="register-password">Password</label>
+                        <input type="password" id="register-password" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="register-password-confirm">Confirm Password</label>
+                        <input type="password" id="register-password-confirm" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Register</button>
+                    <p class="switch-form">Already have an account? <a href="#" id="show-login">Login</a></p>
+                </form>
+                <div id="auth-error" class="error-message"></div>
+            </div>
+        </div>
+
+        <div id="main-page" class="page">
+            <header>
+                <h1>Task Management</h1>
+                <div class="user-info">
+                    <span id="user-name"></span>
+                    <button id="logout-btn" class="btn btn-secondary">Logout</button>
+                </div>
+            </header>
+            
+            <nav class="tabs">
+                <button class="tab active" data-tab="projects">Projects</button>
+                <button class="tab" data-tab="tasks">Tasks</button>
+            </nav>
+
+            <div id="projects-tab" class="tab-content active">
+                <div class="toolbar">
+                    <input type="text" id="project-search" placeholder="Search projects..." class="search-input">
+                    <button id="create-project-btn" class="btn btn-primary">Create Project</button>
+                </div>
+                <div id="projects-list" class="list-container"></div>
+            </div>
+
+            <div id="tasks-tab" class="tab-content">
+                <div class="toolbar">
+                    <input type="text" id="task-search" placeholder="Search tasks..." class="search-input">
+                    <button id="create-task-btn" class="btn btn-primary">Create Task</button>
+                </div>
+                <div id="tasks-list" class="list-container"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal" class="modal">
+        <div class="modal-content">
+            <span class="close">&times;</span>
+            <div id="modal-body"></div>
+        </div>
+    </div>
+
+    <!-- Templates -->
+    <template id="project-card-template">
+        <div class="card">
+            <div class="card-header">
+                <div class="card-title"></div>
+                <div class="card-actions">
+                    <button class="btn btn-secondary edit-project-btn">Edit</button>
+                    <button class="btn btn-danger delete-project-btn">Delete</button>
+                </div>
+            </div>
+            <div class="card-description"></div>
+            <div class="card-meta">
+                <span class="tasks-count"></span>
+                <span class="created-date"></span>
+            </div>
+        </div>
+    </template>
+
+    <template id="task-card-template">
+        <div class="card">
+            <div class="card-header">
+                <div class="card-title"></div>
+                <div class="card-actions">
+                    <button class="btn btn-secondary edit-task-btn">Edit</button>
+                    <button class="btn btn-danger delete-task-btn">Delete</button>
+                </div>
+            </div>
+            <div class="card-description"></div>
+            <div class="card-meta">
+                <span class="badge status-badge"></span>
+                <span class="badge priority-badge"></span>
+                <span class="project-name"></span>
+            </div>
+        </div>
+    </template>
+
+    <template id="create-project-form-template">
+        <h2>Create Project</h2>
+        <form id="create-project-form">
+            <div class="form-group">
+                <label>Name</label>
+                <input type="text" id="project-name" required>
+            </div>
+            <div class="form-group">
+                <label>Description</label>
+                <textarea id="project-description"></textarea>
+            </div>
+            <div class="btn-group">
+                <button type="button" class="btn btn-secondary cancel-btn">Cancel</button>
+                <button type="submit" class="btn btn-primary">Create</button>
+            </div>
+        </form>
+    </template>
+
+    <template id="edit-project-form-template">
+        <h2>Edit Project</h2>
+        <form id="edit-project-form">
+            <div class="form-group">
+                <label>Name</label>
+                <input type="text" id="edit-project-name" required>
+            </div>
+            <div class="form-group">
+                <label>Description</label>
+                <textarea id="edit-project-description"></textarea>
+            </div>
+            <div class="btn-group">
+                <button type="button" class="btn btn-secondary cancel-btn">Cancel</button>
+                <button type="submit" class="btn btn-primary">Update</button>
+            </div>
+        </form>
+    </template>
+
+    <template id="create-task-form-template">
+        <h2>Create Task</h2>
+        <form id="create-task-form">
+            <div class="form-group">
+                <label>Title</label>
+                <input type="text" id="task-title" required>
+            </div>
+            <div class="form-group">
+                <label>Description</label>
+                <textarea id="task-description"></textarea>
+            </div>
+            <div class="form-group">
+                <label>Project</label>
+                <select id="task-project" required>
+                    <option value="">Select project</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Status</label>
+                <select id="task-status">
+                    <option value="pending">Pending</option>
+                    <option value="in_progress">In Progress</option>
+                    <option value="completed">Completed</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Priority</label>
+                <select id="task-priority">
+                    <option value="low">Low</option>
+                    <option value="medium" selected>Medium</option>
+                    <option value="high">High</option>
+                </select>
+            </div>
+            <div class="btn-group">
+                <button type="button" class="btn btn-secondary cancel-btn">Cancel</button>
+                <button type="submit" class="btn btn-primary">Create</button>
+            </div>
+        </form>
+    </template>
+
+    <template id="edit-task-form-template">
+        <h2>Edit Task</h2>
+        <form id="edit-task-form">
+            <div class="form-group">
+                <label>Title</label>
+                <input type="text" id="edit-task-title" required>
+            </div>
+            <div class="form-group">
+                <label>Description</label>
+                <textarea id="edit-task-description"></textarea>
+            </div>
+            <div class="form-group">
+                <label>Project</label>
+                <select id="edit-task-project" required>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Status</label>
+                <select id="edit-task-status">
+                    <option value="pending">Pending</option>
+                    <option value="in_progress">In Progress</option>
+                    <option value="completed">Completed</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Priority</label>
+                <select id="edit-task-priority">
+                    <option value="low">Low</option>
+                    <option value="medium">Medium</option>
+                    <option value="high">High</option>
+                </select>
+            </div>
+            <div class="btn-group">
+                <button type="button" class="btn btn-secondary cancel-btn">Cancel</button>
+                <button type="submit" class="btn btn-primary">Update</button>
+            </div>
+        </form>
+    </template>
+
+    <template id="task-details-template">
+        <h2>Task Details</h2>
+        <div class="form-group">
+            <strong>Title:</strong> <span class="task-title"></span>
+        </div>
+        <div class="form-group">
+            <strong>Description:</strong> <span class="task-description"></span>
+        </div>
+        <div class="form-group">
+            <strong>Status:</strong> <span class="badge status-badge"></span>
+        </div>
+        <div class="form-group">
+            <strong>Priority:</strong> <span class="badge priority-badge"></span>
+        </div>
+        <div class="form-group">
+            <strong>Project:</strong> <span class="task-project"></span>
+        </div>
+        <div class="assigned-users">
+            <h4>Assigned Users</h4>
+            <div class="assigned-users-list"></div>
+            <div class="user-select" style="display: none;">
+                <select id="assign-user-select">
+                    <option value="">Select user to assign</option>
+                </select>
+                <button class="btn btn-primary assign-user-btn" style="margin-top: 10px;">Assign User</button>
+            </div>
+        </div>
+        <div class="btn-group">
+            <button type="button" class="btn btn-secondary cancel-btn">Close</button>
+        </div>
+    </template>
+
+    <script src="app.js"></script>
+</body>
+</html>
+
